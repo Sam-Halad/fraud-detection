@@ -18,6 +18,12 @@ def build_model_frame(transactions: pd.DataFrame, accounts: pd.DataFrame) -> pd.
         df.loc[has_home_country, "ip_country"] != df.loc[has_home_country, "country"]
     ).astype(int)
 
+    # Account age is derived from signup_date as of the transaction date. The source
+    # account_age_days column did not match signup_date, so it is replaced.
+    signup = pd.to_datetime(df["signup_date"])
+    tx_date = pd.to_datetime(df["timestamp"]).dt.normalize()
+    df["account_age_days"] = (tx_date - signup).dt.days
+
     df["is_large_amount"] = (df["amount_usd"] >= 1000).astype(int)
     df["login_pressure"] = pd.cut(
         df["failed_logins_24h"],
