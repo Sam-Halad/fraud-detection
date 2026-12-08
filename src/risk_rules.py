@@ -41,6 +41,10 @@ def score_transaction(tx: Dict) -> int:
     elif tx["prior_chargebacks"] == 1:
         score += 5
 
+    # Transactions from accounts not on file may be account cycling.
+    if tx.get("account_missing", 0) == 1:
+        score += 25
+
     return max(0, min(score, 100))
 
 

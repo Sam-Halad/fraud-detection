@@ -62,3 +62,8 @@ def test_known_fraud_pattern_scores_high():
     )
     assert score_transaction(tx) == 100
     assert label_risk(score_transaction(tx)) == "high"
+
+
+def test_missing_account_adds_risk():
+    assert score_transaction(_base_tx(account_missing=1)) == 25
+    assert score_transaction(_base_tx(account_missing=0)) == 0
