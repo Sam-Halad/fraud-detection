@@ -35,22 +35,33 @@ def summarize_results(scored: pd.DataFrame, chargebacks: pd.DataFrame) -> pd.Dat
             total_amount_usd=("amount_usd", "sum"),
             avg_amount_usd=("amount_usd", "mean"),
         )
-        .sort_values("risk_label")
     )
 
-    known_fraud = scored.merge(chargebacks[["transaction_id"]], on="transaction_id", how="left", indicator=True)
-    known_fraud["is_chargeback"] = (known_fraud["_merge"] == "both").astype(int)
+    # One row per transaction, so a repeated chargeback record cannot duplicate transactions.
+    chargeback_totals = chargebacks.groupby("transaction_id", as_index=False).agg(
+        fraud_loss_usd=("loss_amount_usd", "sum")
+    )
+    chargeback_totals["is_chargeback"] = 1
+
+    known_fraud = scored.merge(chargeback_totals, on="transaction_id", how="left")
+    known_fraud["is_chargeback"] = known_fraud["is_chargeback"].fillna(0).astype(int)
+    known_fraud["fraud_loss_usd"] = known_fraud["fraud_loss_usd"].fillna(0)
 
     fraud_by_label = (
         known_fraud.groupby("risk_label", as_index=False)
         .agg(
-            chargebacks=("is_chargeback", "sum")
+            chargebacks=("is_chargeback", "sum"),
+            fraud_loss_usd=("fraud_loss_usd", "sum"),
         )
     )
 
     summary = summary.merge(fraud_by_label, on="risk_label", how="left")
     summary["chargeback_rate"] = summary["chargebacks"] / summary["transactions"]
-    return summary
+    summary["loss_pct_of_amount"] = summary["fraud_loss_usd"] / summary["total_amount_usd"]
+
+    # Show riskiest first (alphabetical order would put "low" before "medium").
+    order = {"high": 0, "medium": 1, "low": 2}
+    return summary.sort_values("risk_label", key=lambda col: col.map(order)).reset_index(drop=True)
 
 
 def main() -> None:
@@ -78,7 +89,9 @@ def main() -> None:
     )
 
     print("\nRisk summary\n")
-    print(summarize_results(scored, chargebacks).to_string(index=False))
+    summary = summarize_results(scored, chargebacks)
+    print(summary.to_string(index=False))
+    print(f"\nTotal fraud loss: ${summary['fraud_loss_usd'].sum():,.2f}")
 
 
 if __name__ == "__main__":
